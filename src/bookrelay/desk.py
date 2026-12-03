@@ -1,8 +1,10 @@
 from dataclasses import replace
 from time import time
 
-from .storage import RelayLedger, Problem, as_object, fingerprint, key, number, whole
+from .storage import RelayLedger, Problem, as_object, fingerprint, key, many, number, whole
 from .exchange_intent.service import ExchangeIntentRewriter
+from .lexicon_review.service import LexiconReview
+from .lexicon_review.contracts import LexiconProbe
 from .relay_stops.service import RelayStopsCatalog
 from .route_access.contracts import RouteAccessDemand
 from .route_access.service import RouteAccessRestrictions
@@ -20,6 +22,7 @@ class RelayDesk:
         self.settings = settings
         self.ledger = RelayLedger(path)
         self.rewrite = ExchangeIntentRewriter()
+        self.review = LexiconReview(self.rewrite)
         self.catalog = RelayStopsCatalog()
         self.policies = RouteAccessRestrictions(settings)
         self.finder = WalkingRecallFinder(settings)
@@ -28,7 +31,8 @@ class RelayDesk:
         self.receipts = PickupPassReceipts(settings)
         self.experiments = None
         self.commands = {'stage': self.catalog.stage, 'publish': self.catalog.publish, 'restore': self.catalog.restore,
-                         'lexicon': self.rewrite.update, 'restrictions': self.policies.update,
+                         'lexicon': self.publish_lexicon, 'lexicon_trial': self.trial_lexicon,
+                         'restrictions': self.policies.update,
                          'observations': self.features.append}
         self.streams = ['catalog', 'lexicon', 'restrictions', 'observations']
         if self.experiments is not None:
@@ -41,6 +45,56 @@ class RelayDesk:
             raise Problem('operation_missing', action, 404)
         with self.ledger.transaction(writing=True) as community_register_transaction:
             return exchange_endpoint(community_register_transaction, as_object(route_pass_form, 'administrative document'))
+
+    def trial_lexicon(self, journal, route_pass_form):
+        """Run retrieval and route-pairing probes against the candidate lexicon."""
+        document = as_object(route_pass_form, 'lexicon trial')
+        now = self.clock()
+        candidate_aliases, invalid_rows = self.rewrite.candidates(document)
+        record, created = self.review.evaluate(journal, candidate_aliases, document, now)
+        probes = [LexiconProbe.read(raw) for raw in many(document.get('probes'), 'probes')]
+        if not probes:
+            raise Problem('empty_trial', 'at least one probe is required')
+        duplicate = False
+        evidence = []
+        for probe in probes:
+            paired, fired, outcome = self.shadow_probe(journal, candidate_aliases, probe, now)
+            record, retried = self.review.merge_probe(record, probe, fired, paired)
+            duplicate = duplicate or retried
+            evidence.append(outcome)
+        self.review.save(journal, record, now)
+        return {'trial': record.trial_id, 'created': created, 'sample_count': record.sample_count,
+                'duplicate': duplicate, 'verified': list(record.verified), 'probes': evidence,
+                'rejected': invalid_rows}
+
+    def shadow_probe(self, journal, candidate_aliases, probe, now):
+        """Exercise the full search and pairing pipeline without persisting a receipt."""
+        handoff_order = {'text': probe.text, 'scope': probe.scope, 'request_id': f'trial:{probe.probe_id}',
+                         'subject': f'trial:{probe.probe_id}', 'at': now,
+                         'limit': self.settings['display_limit'], 'amount': 1}
+        demand = RouteAccessDemand.read(handoff_order, 'reader')
+        catalog_marker, entries = self.catalog.at(journal, now)
+        inquiry = self.rewrite.prepare_inquiry(
+            {'text': probe.text, 'scope': probe.scope}, candidate_aliases,
+            journal.edition('lexicon', at=now).marker)
+        review = self.policies.apply(journal, entries, inquiry, demand, now)
+        versions = {'catalog': catalog_marker, 'lexicon': journal.edition('lexicon', at=now).marker,
+                    'restrictions': review.edition}
+        retrieval = self.finder.search(inquiry, review.accepted, versions)
+        relevant = {card.leg_reference for card in retrieval.matches}
+        candidates = tuple(item for item in review.accepted if item.leg_reference in relevant)
+        signals, feature_map = self.features.at(journal, candidates, now)
+        versions['observations'] = signals
+        decision = self.decider.choose(candidates, retrieval.matches, feature_map, inquiry, demand,
+                                       handoff_order, now, (), None)
+        paired = decision.status == 'relay_connected' and bool(decision.lines)
+        outcome = {'probe_id': probe.probe_id, 'fired': list(inquiry.fired), 'paired': paired,
+                   'outcome': decision.status, 'routes': len(decision.lines) // 2}
+        return paired, inquiry.fired, outcome
+
+    def publish_lexicon(self, journal, route_pass_form):
+        """Publish only the entries whose aliases have verifiable route-pairing evidence."""
+        return self.review.publish(journal, as_object(route_pass_form, 'lexicon publication'), self.clock())
 
     def editions(self):
         with self.ledger.transaction() as community_register_transaction:

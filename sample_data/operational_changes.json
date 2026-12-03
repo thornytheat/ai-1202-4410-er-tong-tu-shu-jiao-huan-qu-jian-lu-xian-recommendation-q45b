@@ -139,7 +139,44 @@
     "draft": "late-feed",
     "effective_at": 1780000600
   },
+  "lexicon_trial": {
+    "trial": "late-lexicon-trial",
+    "expected_generation": 1,
+    "entries": [
+      {
+        "source": "童书接力",
+        "target": "",
+        "priority": 40
+      },
+      {
+        "source": "童书接力",
+        "target": "童书交换",
+        "priority": 23
+      },
+      {
+        "source": "亲子阅读",
+        "target": "童书交换",
+        "priority": 12
+      },
+      {
+        "source": "无证据旧称",
+        "target": "童书交换",
+        "priority": 5
+      }
+    ],
+    "probes": [
+      {
+        "probe_id": "probe-relay-word",
+        "text": "童书接力"
+      },
+      {
+        "probe_id": "probe-family-word",
+        "text": "亲子阅读"
+      }
+    ]
+  },
   "lexicon": {
+    "trial": "late-lexicon-trial",
     "expected_generation": 1,
     "effective_at": 1780000600,
     "entries": [
@@ -157,6 +194,11 @@
         "source": "亲子阅读",
         "target": "童书交换",
         "priority": 12
+      },
+      {
+        "source": "无证据旧称",
+        "target": "童书交换",
+        "priority": 5
       }
     ]
   },

@@ -25,9 +25,11 @@ def stage_initial(desk, community_register_data):
         if prepared['rejected']:
             raise ValueError('initial records failed validation')
         desk.catalog.publish(community_register_transaction, community_register_data['publication'])
-        desk.rewrite.update(community_register_transaction, community_register_data['lexicon'])
         desk.policies.update(community_register_transaction, community_register_data['policy'])
         desk.features.append(community_register_transaction, community_register_data['observations'])
+        # The lexicon entry only accepts a verdict produced against the live upstream editions.
+        desk.trial_lexicon(community_register_transaction, community_register_data['lexicon_trial'])
+        desk.publish_lexicon(community_register_transaction, community_register_data['lexicon'])
         if desk.experiments is not None:
             desk.experiments.update(community_register_transaction, community_register_data['experiment'])
     return True
@@ -36,8 +38,11 @@ def stage_initial(desk, community_register_data):
 def follow_changes(desk, updates):
     staged = desk.manage('stage', updates['catalog'])
     checked = {'feed': staged, 'publication': desk.manage('publish', updates['publication'])}
-    for operation, field in [('lexicon','lexicon'), ('restrictions','policy'), ('observations','observations')]:
+    for operation, field in [('restrictions', 'policy'), ('observations', 'observations')]:
         checked[field] = desk.manage(operation, updates[field])
+    # Re-run the trial against the new catalog, restrictions and observations before publishing.
+    checked['lexicon_trial'] = desk.manage('lexicon_trial', updates['lexicon_trial'])
+    checked['lexicon'] = desk.manage('lexicon', updates['lexicon'])
     if desk.experiments is not None and 'experiment' in updates:
         checked['experiment'] = desk.manage('experiment', updates['experiment'])
     return checked

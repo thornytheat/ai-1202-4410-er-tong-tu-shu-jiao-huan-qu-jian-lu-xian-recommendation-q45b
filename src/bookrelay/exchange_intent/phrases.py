@@ -72,6 +72,6 @@ def rewrite_spans(tokens, rules):
             right -= 1
             continue
         left, alias = sorted(by_end[right], key=lambda pair: (pair[0], -pair[1].priority, pair[1].target))[0]
-        pickup_result.append((tokens[left].start, tokens[right-1].end, alias.target))
+        pickup_result.append((tokens[left].start, tokens[right-1].end, alias.target, alias))
         right = left
     return list(reversed(pickup_result))

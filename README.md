@@ -25,7 +25,7 @@ python3 -m bookrelay versions
 python3 -m bookrelay serve --seed
 ```
 
-`--input` 可以读取由 `working_register.json` 的 `query` 对象另存的请求。`load` 接收登记、签发、恢复、词典、限制和观测 JSON。
+`--input` 可以读取由 `working_register.json` 的 `query` 对象另存的请求。`load` 接收登记、签发、恢复、词典试查、词典、限制和观测 JSON。地标词典发布前先用 `load lexicon_trial` 做检索与路线配对试查，`load lexicon` 凭试查结论只放行有可核实配对证据的词条。
 
 ## Compose
 

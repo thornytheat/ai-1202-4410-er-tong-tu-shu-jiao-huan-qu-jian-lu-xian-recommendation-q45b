@@ -111,7 +111,25 @@
     "draft": "morning-register",
     "effective_at": 1780000000
   },
+  "lexicon_trial": {
+    "trial": "morning-lexicon-trial",
+    "expected_generation": 0,
+    "entries": [
+      {
+        "source": "童书接力",
+        "target": "童书交换",
+        "priority": 20
+      }
+    ],
+    "probes": [
+      {
+        "probe_id": "probe-relay-word",
+        "text": "童书接力"
+      }
+    ]
+  },
   "lexicon": {
+    "trial": "morning-lexicon-trial",
     "expected_generation": 0,
     "effective_at": 1780000000,
     "entries": [

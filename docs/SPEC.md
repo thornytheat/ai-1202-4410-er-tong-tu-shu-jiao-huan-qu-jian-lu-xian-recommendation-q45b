@@ -18,6 +18,14 @@
 
 `observations` 用 `rows` 追加 `travel_seconds`，包含 `identifier, field, sampled, received, schema, unit, value, origin`。`lexicon` 用 `entries` 提交 `source, target, priority, scope`。两者均带 `expected_generation` 与 `effective_at`。第 2 版使用 s，第 1 版的 min 按 `legacy_factor` 转换。采样与交付两时刻都不晚于查询时才可用，并受 `feature_ttl` 约束。优先采用登记来源的新鲜快照，次选其他可转换来源。
 
+## 词典试查与发布裁定
+
+地标词典发布前必须先做检索和路线配对试查。`POST /api/admin/lexicon_trial` 携带 `trial, expected_generation, entries, probes`：`entries` 是待发布候选词条，`probes` 是 `probe_id, text, scope` 形式的试查样本。每个探针在候选词典上跑完整的检索、准入、观测和取送配对流水线，但不写回执。只有真正触发改写并得到完整取送路线（`relay_connected`）的词条，其别名词条指纹才进入该结论的 `verified`。
+
+同一 `trial` 下相同 `probe_id` 与相同请求体的重试是幂等的，`sample_count` 不重复增加；同号异参返回 409 `probe_conflict`。结论绑定试查时刻的 catalog、restrictions、observations 世代；任一上游换版后，旧结论在续跑和发布时都返回 409 `trial_upstream_changed`，发布入口不得继续采用，须以新的 `trial` 重新试查。
+
+`POST /api/admin/lexicon` 必须携带有效的 `trial`。发布时重新解析候选并核对其指纹与结论一致，随后只放行 `verified` 中的词条，其余在响应的 `withheld` 中列出。没有任何词条通过证据裁定时返回 422 `lexicon_without_verified_pairing`，旧版词典保持不变。这样通用地标可随证据先行上线，缺路街区不会被整版扣留，而街区同名旧称在拿到可核实配对前不会改变未验证街区的取送配对。
+
 ## 签发与反馈
 
 `pickup_routes` 是最终列表，`selection` 是给公益换书站管理员的业务摘要。`rejected` 给出过滤原因汇总，未授权条目不参与候选统计。`binding` 记录目录、词典、限制和观测版本。上游换版后旧回执返回 `edition_changed`，客户端以新请求编号重新查询。反馈字段为 `request_id, action_id, kind, item_id, note`，同一 `action_id` 可安全重试。

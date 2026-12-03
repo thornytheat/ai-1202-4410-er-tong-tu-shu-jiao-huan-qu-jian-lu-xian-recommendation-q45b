@@ -85,6 +85,9 @@ CREATE TABLE IF NOT EXISTS actions (
     PRIMARY KEY(principal, action_id)
 );
 CREATE INDEX IF NOT EXISTS actions_item ON actions(item_id, kind, happened);
+CREATE TABLE IF NOT EXISTS lexicon_trials (
+    trial_id TEXT PRIMARY KEY, body TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
 '''
 
 
@@ -204,3 +207,17 @@ class RelayJournal:
     def save_action(self, volunteer_principal, action_id, request_id, item_id, kind, happened, extra):
         saved = (volunteer_principal,action_id,request_id,item_id,kind,happened,encoded(extra))
         self.sql.execute('INSERT INTO actions SELECT ?,?,?,?,?,?,?',saved)
+
+    def trial(self, trial_id):
+        row = self.sql.execute('SELECT body, created_at, updated_at FROM lexicon_trials WHERE trial_id=?', (trial_id,)).fetchone()
+        if row is None:
+            return None
+        return json.loads(row['body']), row['created_at'], row['updated_at']
+
+    def save_trial(self, trial_id, body, now):
+        existing = self.trial(trial_id)
+        if existing is None:
+            self.sql.execute('INSERT INTO lexicon_trials(trial_id, body, created_at, updated_at) VALUES (?,?,?,?)',
+                             (trial_id, encoded(body), now, now))
+        else:
+            self.sql.execute('UPDATE lexicon_trials SET body=?, updated_at=? WHERE trial_id=?', (encoded(body), now, trial_id))

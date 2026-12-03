@@ -13,6 +13,7 @@
 | M5 特征兼容 | 按采样和到达双时点读取路段秒数，并提供明确的目录兜底。 | observations | `src/bookrelay/travel_bridge/contracts.py` `src/bookrelay/travel_bridge/history.py` `src/bookrelay/travel_bridge/service.py` | `tests/test_travel_bridge.py` |
 | M6 业务裁决 | 按照目录、匹配证据和实测信号编排有路段观测或可解释兜底的取件路线。 | relay | `src/bookrelay/handoff_sorting/contracts.py` `src/bookrelay/handoff_sorting/selection.py` `src/bookrelay/handoff_sorting/service.py` | `tests/test_handoff_sorting.py` |
 | M7 签发和回读 | 生成有路段观测或可解释兜底的取件路线的可追溯摘要，根据实时生效版本校验反馈与回读。 | receipt、feedback | `src/bookrelay/pickup_pass/contracts.py` `src/bookrelay/pickup_pass/audit.py` `src/bookrelay/pickup_pass/service.py` | `tests/test_pickup_pass.py` |
+| M8 词典试查与发布裁定 | 发布前在候选地标词典上跑检索与路线配对试查，只发布有可核实配对证据的词条。 | lexicon_trial、lexicon | `src/bookrelay/lexicon_review/contracts.py` `src/bookrelay/lexicon_review/service.py` | `tests/test_lexicon_review.py` |
 
 ## 边界与回归验证
 
@@ -28,5 +29,9 @@
 | TRAP-50 | 两个通道原始分数尺度不同 | 原始分值较大的路线盖过其他候选 | 按名次融合并用固定输入对账 | `src/bookrelay/walking_recall/matching.py` | `tests/test_walking_recall.py::TestRecall::test_reciprocal_rank_resists_raw_score_scale` |
 | TRAP-53 | 无关的长查询和当前请求混跑 | 跨请求状态影响当前分数 | 每个查询用自己的词集合与上下文 | `src/bookrelay/walking_recall/service.py` | `tests/test_walking_recall.py::TestRecall::test_prior_query_does_not_change_scores_for_current_request` |
 | TRAP-54 | 更新词典、目录或权限后继续使用旧回执 | 新版本仍返回旧候选或旧证据 | 为索引键和回执绑定上游版本 | `src/bookrelay/pickup_pass/audit.py` | `tests/test_pickup_pass.py::TestReceipt::test_stale_receipt_rejected_even_on_repeat` |
+| TRAP-57 | 词典整版扣留或缺证据街区旧称上线 | 无证据词条改变未验证街区的取送配对 | 试查按词条指纹记录可核实配对，发布只放行 `verified`，无证据则保留旧版 | `src/bookrelay/lexicon_review/service.py` | `tests/test_lexicon_review.py::TestLexiconTrial::test_verified_alias_is_published_and_unverified_alias_withheld` |
+| TRAP-58 | 同号试查重试被重复计样 | 样本数被重试放大，证据失真 | 以 `probe_id` 加请求指纹去重，同参重试幂等、异参 409 | `src/bookrelay/lexicon_review/service.py` | `tests/test_lexicon_review.py::TestLexiconTrial::test_same_probe_retry_is_idempotent_and_counted_once` |
+| TRAP-59 | 上游换版后沿用旧试查结论 | 失效结论继续放行词条 | 结论绑定 catalog、restrictions、observations 世代，换版即 409 并要求重新试查 | `src/bookrelay/lexicon_review/service.py` | `tests/test_lexicon_review.py::TestLexiconTrial::test_upstream_change_invalidates_the_trial_conclusion` |
+| TRAP-60 | 试查只改查询词却不碰候选词典 | 验证的是线上旧词而不是候选词条 | 影子流水线在候选 `entries` 上改写并回传实际触发的词条指纹 | `src/bookrelay/desk.py` | `tests/test_lexicon_review.py::TestLexiconTrial::test_trial_runs_against_the_candidate_lexicon_not_the_published_one` |
 
 版本、金额和数量均以响应中的来源数据复核。单候选倒排分数与解析式对账，放大一路分数后名次融合结果须保持稳定。

@@ -1,11 +1,17 @@
 from dataclasses import dataclass
 import unicodedata
 
-from ..storage import Problem, key, whole
+from ..storage import Problem, fingerprint, key, whole
 
 
 def fold(text):
     return unicodedata.normalize('NFKC', text).casefold()
+
+
+def alias_signature(alias):
+    """Stable identity of a single compiled lexicon entry."""
+    return fingerprint({'source': alias.source, 'target': alias.target,
+                        'priority': alias.priority, 'scope': alias.scope})
 
 
 @dataclass(frozen=True)
@@ -45,3 +51,4 @@ class ExchangeIntentInquiry:
     replacements: tuple[tuple[int, int, str], ...]
     edition: dict
     continuation: bool = False
+    fired: tuple[str, ...] = ()
